@@ -14,12 +14,18 @@ jobs:
   export:
     name: Export and compile UnityFramework
     runs-on: macos-26-intel
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - name: Check out Unity project
         uses: actions/checkout@v7
         with:
           lfs: true
+
+      - name: Restore Unity Library cache
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: unity-library-${{ runner.os }}-${{ hashFiles('ProjectSettings/ProjectVersion.txt', 'Packages/manifest.json', 'Packages/packages-lock.json') }}
 
       - name: Check project version and iOS AR provider
         shell: bash
@@ -60,6 +66,15 @@ jobs:
           projectPath: .
           buildName: MART_PROG-iOS
           buildsPath: build
+
+      - name: Upload Unity Editor log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: unity-editor-log-${{ github.run_id }}
+          path: ~/Library/Logs/Unity/Editor.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Verify credentials and locate exported project
         shell: bash
