@@ -1,0 +1,100 @@
+name: Unity iOS framework feasibility
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unity-ios-framework-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  export:
+    name: Export and compile UnityFramework
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - name: Check out Unity project
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+
+      - name: Check project version and iOS AR provider
+        shell: bash
+        run: |
+          set -euo pipefail
+          UNITY_VERSION="$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt)"
+          test -n "$UNITY_VERSION"
+          echo "Unity project version: $UNITY_VERSION"
+          echo "Unity version is detected from ProjectSettings/ProjectVersion.txt by GameCI."
+          if ! grep -q '"com.unity.xr.arkit"' Packages/manifest.json; then
+            echo "::warning::ARKit XR Plugin is not listed in Packages/manifest.json. This feasibility run can validate export and framework compilation, but it does not establish that AR tracking is configured for iOS."
+          fi
+          xcodebuild -version
+
+      - name: Export the Unity iOS Xcode project
+        uses: game-ci/unity-builder@v5.0.1
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: iOS
+          projectPath: .
+          buildName: MART_PROG-iOS
+          buildsPath: build
+
+      - name: Verify credentials and locate exported project
+        shell: bash
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          IOS_PROJECT="$(find build -maxdepth 7 -type d -name '*.xcodeproj' -print -quit)"
+          if [[ -z "$IOS_PROJECT" ]]; then
+            echo "::error::Unity did not produce an Xcode project under build/."
+            find build -maxdepth 4 -print 2>/dev/null || true
+            exit 1
+          fi
+          echo "Exported project: $IOS_PROJECT"
+          echo "IOS_PROJECT=$IOS_PROJECT" >> "$GITHUB_ENV"
+
+      - name: Compile UnityFramework for iPhone
+        shell: bash
+        run: |
+          set -euo pipefail
+          DERIVED_DATA="$RUNNER_TEMP/unity-ios-derived"
+          xcodebuild \
+            -project "$IOS_PROJECT" \
+            -target UnityFramework \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$DERIVED_DATA" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          FRAMEWORK="$(find "$DERIVED_DATA/Build/Products" -type d -name UnityFramework.framework -print -quit)"
+          if [[ -z "$FRAMEWORK" ]]; then
+            echo "::error::Xcode completed without producing UnityFramework.framework."
+            exit 1
+          fi
+          ditto -c -k --sequesterRsrc --keepParent "$FRAMEWORK" build/UnityFramework.framework.zip
+          echo "Compiled framework: $FRAMEWORK"
+          ls -lh build/UnityFramework.framework.zip
+
+      - name: Upload unsigned framework feasibility artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: UnityFramework-ios-unsigned
+          path: build/UnityFramework.framework.zip
+          if-no-files-found: error
+          retention-days: 7
