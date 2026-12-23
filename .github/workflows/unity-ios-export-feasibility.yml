@@ -66,13 +66,21 @@ jobs:
           projectPath: .
           buildName: MART_PROG-iOS
           buildsPath: build
+          customParameters: -logFile ${{ runner.temp }}/UnityEditor.log
+
+      - name: Save partial Unity Library cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: Library
+          key: unity-library-${{ runner.os }}-${{ hashFiles('ProjectSettings/ProjectVersion.txt', 'Packages/manifest.json', 'Packages/packages-lock.json') }}
 
       - name: Upload Unity Editor log
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: unity-editor-log-${{ github.run_id }}
-          path: ~/Library/Logs/Unity/Editor.log
+          path: ${{ runner.temp }}/UnityEditor.log
           if-no-files-found: warn
           retention-days: 7
 
