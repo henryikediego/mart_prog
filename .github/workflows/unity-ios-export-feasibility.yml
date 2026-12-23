@@ -34,6 +34,21 @@ jobs:
           fi
           xcodebuild -version
 
+      - name: Check Unity activation secrets
+        shell: bash
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+
       - name: Export the Unity iOS Xcode project
         uses: game-ci/unity-builder@v5.0.1
         env:
@@ -54,12 +69,6 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD; do
-            if [[ -z "${!name:-}" ]]; then
-              echo "::error::Missing GitHub Actions secret: $name"
-              exit 1
-            fi
-          done
           IOS_PROJECT="$(find build -maxdepth 7 -type d -name '*.xcodeproj' -print -quit)"
           if [[ -z "$IOS_PROJECT" ]]; then
             echo "::error::Unity did not produce an Xcode project under build/."
