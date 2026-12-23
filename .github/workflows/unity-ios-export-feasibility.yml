@@ -13,7 +13,7 @@ concurrency:
 jobs:
   export:
     name: Export and compile UnityFramework
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 120
     steps:
       - name: Check out Unity project
