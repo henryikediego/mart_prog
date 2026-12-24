@@ -22,6 +22,7 @@ jobs:
           lfs: true
 
       - name: Restore Unity Library cache
+        id: unity-library-cache
         uses: actions/cache@v4
         with:
           path: Library
@@ -66,10 +67,11 @@ jobs:
           projectPath: .
           buildName: MART_PROG-iOS
           buildsPath: build
+          cliVersion: v0.1.85
           customParameters: -logFile ${{ runner.temp }}/UnityEditor.log
 
       - name: Save partial Unity Library cache
-        if: always()
+        if: always() && steps.unity-library-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: Library
